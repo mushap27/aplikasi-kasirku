@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { History, TrendingUp, Receipt, Coins, CalendarDays, Search, Banknote, QrCode } from 'lucide-react';
+import { History, TrendingUp, Receipt, Coins, CalendarDays, Search } from 'lucide-react';
 import type { Transaksi } from '@/types';
 import { formatRupiah, formatTanggalWaktu, formatJam } from '@/lib/format';
 import Modal from '@/components/Modal';
+import BadgeMetode from '@/components/BadgeMetode';
 import { JudulHalaman } from '@/components/Sidebar';
 
 interface HalamanRiwayatProps {
@@ -124,12 +125,7 @@ export default function HalamanRiwayat({ transaksi }: HalamanRiwayatProps) {
                 <td className="px-6 py-3.5 text-slate-600">{t.items.reduce((s, i) => s + i.jumlah, 0)} item</td>
                 <td className="px-6 py-3.5 font-bold text-brand-600">{formatRupiah(t.total)}</td>
                 <td className="px-6 py-3.5">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                    t.metode === 'Tunai' ? 'bg-green-100 text-green-700' : 'bg-sky-100 text-sky-700'
-                  }`}>
-                    {t.metode === 'Tunai' ? <Banknote size={13} /> : <QrCode size={13} />}
-                    {t.metode}
-                  </span>
+                  <BadgeMetode metode={t.metode} infoKartu={t.infoKartu} />
                 </td>
                 <td className="px-6 py-3.5 text-right">
                   <button
@@ -158,12 +154,7 @@ export default function HalamanRiwayat({ transaksi }: HalamanRiwayatProps) {
                 <p className="text-xs font-medium text-gray-500">Waktu Transaksi</p>
                 <p className="text-sm font-semibold text-slate-900">{formatTanggalWaktu(detail.waktu)} · {formatJam(detail.waktu)} WIB</p>
               </div>
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                detail.metode === 'Tunai' ? 'bg-green-100 text-green-700' : 'bg-sky-100 text-sky-700'
-              }`}>
-                {detail.metode === 'Tunai' ? <Banknote size={13} /> : <QrCode size={13} />}
-                {detail.metode}
-              </span>
+              <BadgeMetode metode={detail.metode} infoKartu={detail.infoKartu} size="md" />
             </div>
 
             <p className="mb-2 text-sm font-semibold text-slate-700">Item Dibeli</p>
@@ -184,7 +175,10 @@ export default function HalamanRiwayat({ transaksi }: HalamanRiwayatProps) {
               <p className="flex justify-between border-t border-brand-200 pt-2 text-base font-extrabold text-brand-700">
                 <span>Total</span><span>{formatRupiah(detail.total)}</span>
               </p>
-              <p className="flex justify-between text-brand-800"><span>Dibayar ({detail.metode})</span><span>{formatRupiah(detail.bayar)}</span></p>
+              <p className="flex justify-between text-brand-800">
+                <span>Dibayar ({detail.metode}{detail.infoKartu ? ` ${detail.infoKartu}` : ''})</span>
+                <span>{formatRupiah(detail.bayar)}</span>
+              </p>
               {detail.metode === 'Tunai' && (
                 <p className="flex justify-between text-brand-800"><span>Kembalian</span><span>{formatRupiah(detail.kembali)}</span></p>
               )}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Plus, Minus, Trash2, ShoppingBag, Banknote, QrCode, Printer, RotateCcw, Receipt, Wallet, CheckCircle2 } from 'lucide-react';
+import { Search, Plus, Minus, Trash2, ShoppingBag, Banknote, QrCode, CreditCard, Printer, RotateCcw, Receipt, Wallet, CheckCircle2 } from 'lucide-react';
 import type { ItemPesanan, Kategori, MetodeBayar, Produk, Transaksi } from '@/types';
 import { formatRupiah, formatTanggalWaktu, formatJam } from '@/lib/format';
 import Modal from '@/components/Modal';
@@ -7,6 +7,13 @@ import IkonProduk from '@/components/IkonProduk';
 import { JudulHalaman } from '@/components/Sidebar';
 
 const KATEGORI: ('Semua' | Kategori)[] = ['Semua', 'Makanan', 'Minuman', 'Camilan'];
+
+const PILIHAN_METODE: { id: MetodeBayar; label: string; sub: string; ikon: typeof Banknote; labelTombol: string }[] = [
+  { id: 'Tunai', label: 'Tunai', sub: 'Uang tunai', ikon: Banknote, labelTombol: 'Selesaikan Transaksi' },
+  { id: 'QRIS', label: 'QRIS', sub: 'Scan QR', ikon: QrCode, labelTombol: 'Tandai QRIS Sudah Dibayar' },
+  { id: 'Kartu Debit', label: 'Kartu Debit', sub: 'Mesin EDC', ikon: CreditCard, labelTombol: 'Konfirmasi Pembayaran Debit' },
+  { id: 'Kartu Kredit', label: 'Kartu Kredit', sub: 'Mesin EDC', ikon: CreditCard, labelTombol: 'Konfirmasi Pembayaran Kredit' },
+];
 
 interface KasirProps {
   produk: Produk[];
@@ -27,6 +34,7 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
   const [modalStruk, setModalStruk] = useState(false);
   const [metode, setMetode] = useState<MetodeBayar>('Tunai');
   const [nominalTunai, setNominalTunai] = useState('');
+  const [empatDigitKartu, setEmpatDigitKartu] = useState('');
   const [strukTerakhir, setStrukTerakhir] = useState<Transaksi | null>(null);
 
   const hasilCari = useMemo(() => {
@@ -43,7 +51,9 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
   const total = subtotal - diskon;
   const jumlahItem = keranjang.reduce((s, i) => s + i.jumlah, 0);
   const kembalian = metode === 'Tunai' ? Math.max(0, (Number(nominalTunai) || 0) - total) : 0;
-  const uangCukup = metode === 'QRIS' || (Number(nominalTunai) || 0) >= total;
+  const uangCukup = metode !== 'Tunai' || (Number(nominalTunai) || 0) >= total;
+  const isKartu = metode === 'Kartu Debit' || metode === 'Kartu Kredit';
+  const metodeAktif = PILIHAN_METODE.find((m) => m.id === metode) ?? PILIHAN_METODE[0];
 
   const nominalCepat = [10000, 20000, 50000, 100000];
 
@@ -79,11 +89,13 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
     if (keranjang.length === 0) return;
     setMetode('Tunai');
     setNominalTunai('');
+    setEmpatDigitKartu('');
     setModalBayar(true);
   }
 
   function konfirmasiBayar() {
     if (!uangCukup || keranjang.length === 0) return;
+    const digitBersih = empatDigitKartu.replace(/\D/g, '').slice(0, 4);
     const t: Transaksi = {
       id: `t-${Date.now()}`,
       nomor: `TRX-${String(transaksi.length + 1).padStart(4, '0')}`,
@@ -93,6 +105,7 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
       diskon,
       total,
       metode,
+      infoKartu: isKartu && digitBersih ? `•••• ${digitBersih}` : undefined,
       bayar: metode === 'Tunai' ? Number(nominalTunai) || 0 : total,
       kembali: kembalian,
     };
@@ -157,26 +170,40 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
                     key={p.id}
                     onClick={() => tambahProduk(p)}
                     disabled={habis}
-                    className={`group relative flex flex-col items-start gap-3 rounded-2xl bg-white p-4 text-left shadow-soft transition hover:-translate-y-0.5 hover:shadow-card ${
-                      habis ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                    className={`group relative flex flex-col items-start overflow-hidden rounded-2xl bg-white p-3.5 text-left shadow-soft transition hover:-translate-y-0.5 hover:shadow-card ${
+                      habis ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
                     }`}
                   >
-                    {diKeranjang && (
-                      <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-brand-500 text-xs font-bold text-white shadow">
-                        {diKeranjang.jumlah}
-                      </span>
-                    )}
-                    <IkonProduk ikon={p.ikon} warna={p.warna} size="lg" />
-                    <div className="w-full">
-                      <p className="text-sm font-semibold text-slate-900 leading-snug line-clamp-2">{p.nama}</p>
-                      <div className="mt-2 flex items-center justify-between">
-                        <span className="text-sm font-bold text-brand-600">{formatRupiah(p.harga)}</span>
-                        <span className="text-[11px] text-gray-400">Stok {p.stok}</span>
+                    <div className="relative w-full">
+                      <IkonProduk gambar={p.gambar} nama={p.nama} ikon={p.ikon} warna={p.warna} size="card" />
+                      {diKeranjang && (
+                        <span className="absolute right-2.5 top-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-brand-500 px-2 text-xs font-bold text-white shadow-md ring-2 ring-white">
+                          {diKeranjang.jumlah}
+                        </span>
+                      )}
+                      {habis && (
+                        <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-900/50 text-xs font-bold uppercase tracking-wider text-white">
+                          Stok Habis
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 flex w-full flex-1 flex-col justify-between gap-2">
+                      <div>
+                        <span className="inline-block rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          {p.kategori}
+                        </span>
+                        <p className="mt-1 text-sm font-bold text-slate-900 leading-snug line-clamp-2">{p.nama}</p>
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <div>
+                          <p className="text-sm font-extrabold text-brand-600">{formatRupiah(p.harga)}</p>
+                          <p className="text-[11px] text-gray-400">Stok {p.stok}</p>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-xl bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-600 transition group-hover:bg-brand-500 group-hover:text-white">
+                          <Plus size={14} /> Tambah
+                        </span>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-600 transition group-hover:bg-brand-500 group-hover:text-white">
-                      <Plus size={14} /> Tambah
-                    </span>
                   </button>
                 );
               })}
@@ -298,24 +325,27 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
 
         <p className="mb-2 text-sm font-semibold text-slate-700">Metode Pembayaran</p>
         <div className="grid grid-cols-2 gap-3">
-          <button
-            onClick={() => setMetode('Tunai')}
-            className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition ${
-              metode === 'Tunai' ? 'border-brand-500 bg-brand-50' : 'border-gray-200 hover:border-gray-300'
-            }`}
-          >
-            <Banknote size={24} className={metode === 'Tunai' ? 'text-brand-600' : 'text-gray-400'} />
-            <span className={`text-sm font-semibold ${metode === 'Tunai' ? 'text-brand-700' : 'text-slate-600'}`}>Tunai</span>
-          </button>
-          <button
-            onClick={() => setMetode('QRIS')}
-            className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition ${
-              metode === 'QRIS' ? 'border-brand-500 bg-brand-50' : 'border-gray-200 hover:border-gray-300'
-            }`}
-          >
-            <QrCode size={24} className={metode === 'QRIS' ? 'text-brand-600' : 'text-gray-400'} />
-            <span className={`text-sm font-semibold ${metode === 'QRIS' ? 'text-brand-700' : 'text-slate-600'}`}>QRIS</span>
-          </button>
+          {PILIHAN_METODE.map(({ id, label, sub, ikon: Ikon }) => {
+            const aktif = metode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setMetode(id)}
+                className={`flex items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-left transition ${
+                  aktif ? 'border-brand-500 bg-brand-50' : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${aktif ? 'bg-brand-100 text-brand-600' : 'bg-gray-100 text-gray-400'}`}>
+                  <Ikon size={20} />
+                </div>
+                <div>
+                  <p className={`text-sm font-semibold leading-tight ${aktif ? 'text-brand-700' : 'text-slate-700'}`}>{label}</p>
+                  <p className="mt-0.5 text-[11px] text-gray-400">{sub}</p>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {metode === 'Tunai' ? (
@@ -332,6 +362,7 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
               {nominalCepat.map((n) => (
                 <button
                   key={n}
+                  type="button"
                   onClick={() => setNominalTunai(String(Number(nominalTunai) + n))}
                   className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-brand-400 hover:text-brand-600"
                 >
@@ -339,6 +370,7 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
                 </button>
               ))}
               <button
+                type="button"
                 onClick={() => setNominalTunai(String(total))}
                 className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600"
               >
@@ -354,7 +386,7 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
               </span>
             </div>
           </div>
-        ) : (
+        ) : metode === 'QRIS' ? (
           <div className="mt-5 flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/50 p-6">
             <QrCode size={110} className="text-slate-800" />
             <p className="text-sm font-semibold text-slate-700">Simulasi QRIS</p>
@@ -362,11 +394,38 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
               Pelanggan memindai kode QR untuk membayar. Tanpa integrasi pembayaran nyata — mode demo.
             </p>
           </div>
+        ) : (
+          <div className="mt-5 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/50 p-5">
+            <div className="flex flex-col items-center gap-2 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-brand-600 shadow-soft">
+                <CreditCard size={26} />
+              </div>
+              <p className="text-sm font-semibold text-slate-800">Simulasi Mesin EDC — {metode}</p>
+              <p className="text-xs text-gray-500">
+                Tap, masukkan chip, atau gesek {metode.toLowerCase()} pada mesin EDC sejumlah{' '}
+                <span className="font-bold text-slate-700">{formatRupiah(total)}</span>.
+              </p>
+            </div>
+            <div className="mt-4">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                4 Digit Terakhir Kartu (opsional)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={empatDigitKartu}
+                onChange={(e) => setEmpatDigitKartu(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="cth. 4821"
+                className="input-field bg-white text-center font-mono text-sm tracking-widest"
+              />
+            </div>
+          </div>
         )}
 
-        <button onClick={konfirmasiBayar} disabled={!uangCukup} className="btn-primary mt-5 w-full py-3.5 text-base">
+        <button type="button" onClick={konfirmasiBayar} disabled={!uangCukup} className="btn-primary mt-5 w-full py-3.5 text-base">
           <CheckCircle2 size={20} />
-          {metode === 'Tunai' ? 'Selesaikan Transaksi' : 'Tandai QRIS Sudah Dibayar'}
+          {metodeAktif.labelTombol}
         </button>
       </Modal>
 
@@ -402,7 +461,10 @@ export default function Kasir({ produk, transaksi, onSelesai }: KasirProps) {
                   <p className="flex justify-between text-red-500"><span>Diskon</span><span>-{formatRupiah(strukTerakhir.diskon)}</span></p>
                 )}
                 <p className="flex justify-between text-base font-bold"><span>TOTAL</span><span>{formatRupiah(strukTerakhir.total)}</span></p>
-                <p className="flex justify-between"><span>{strukTerakhir.metode}</span><span>{formatRupiah(strukTerakhir.bayar)}</span></p>
+                <p className="flex justify-between">
+                  <span>{strukTerakhir.metode}{strukTerakhir.infoKartu ? ` (${strukTerakhir.infoKartu})` : ''}</span>
+                  <span>{formatRupiah(strukTerakhir.bayar)}</span>
+                </p>
                 {strukTerakhir.metode === 'Tunai' && (
                   <p className="flex justify-between"><span>Kembali</span><span>{formatRupiah(strukTerakhir.kembali)}</span></p>
                 )}

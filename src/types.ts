@@ -1,5 +1,5 @@
 export type Kategori = 'Makanan' | 'Minuman' | 'Camilan';
-export type MetodeBayar = 'Tunai' | 'QRIS';
+export type MetodeBayar = 'Tunai' | 'QRIS' | 'Kartu Debit' | 'Kartu Kredit';
 
 export interface Produk {
   id: string;
@@ -9,6 +9,7 @@ export interface Produk {
   stok: number;
   warna: string;
   ikon: string;
+  gambar?: string;
 }
 
 export interface ItemPesanan {
@@ -33,6 +34,7 @@ export interface Transaksi {
   diskon: number;
   total: number;
   metode: MetodeBayar;
+  infoKartu?: string;
   bayar: number;
   kembali: number;
 }
