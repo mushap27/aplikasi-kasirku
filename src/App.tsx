@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Produk, Transaksi } from '@/types';
-import { muatProduk, muatTransaksi, simpanProduk, simpanTransaksi } from '@/lib/data';
+import {
+  muatProduk,
+  muatTransaksi,
+  tambahProduk,
+  editProduk,
+  hapusProduk,
+  tambahTransaksi,
+  subscribeProduk,
+  subscribeTransaksi,
+} from '@/lib/data';
 import Sidebar, { type Halaman } from '@/components/Sidebar';
 import HalamanKasir from '@/pages/HalamanKasir';
 import HalamanProduk from '@/pages/HalamanProduk';
@@ -8,37 +17,71 @@ import HalamanRiwayat from '@/pages/HalamanRiwayat';
 
 export default function App() {
   const [halaman, setHalaman] = useState<Halaman>('kasir');
-  const [produk, setProduk] = useState<Produk[]>(() => muatProduk());
-  const [transaksi, setTransaksi] = useState<Transaksi[]>(() => muatTransaksi());
+  const [produk, setProduk] = useState<Produk[]>([]);
+  const [transaksi, setTransaksi] = useState<Transaksi[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    simpanProduk(produk);
-  }, [produk]);
+    async function loadData() {
+      const [produkData, transaksiData] = await Promise.all([muatProduk(), muatTransaksi()]);
+      setProduk(produkData);
+      setTransaksi(transaksiData);
+      setLoading(false);
+    }
+    loadData();
 
-  useEffect(() => {
-    simpanTransaksi(transaksi);
-  }, [transaksi]);
+    const unsubProduk = subscribeProduk(setProduk);
+    const unsubTransaksi = subscribeTransaksi(setTransaksi);
 
-  const jumlahHariIni = useMemo(() => {
+    return () => {
+      unsubProduk();
+      unsubTransaksi();
+    };
+  }, []);
+
+  const jumlahHariIni = transaksi.filter((t) => {
     const awal = new Date();
     awal.setHours(0, 0, 0, 0);
-    return transaksi.filter((t) => new Date(t.waktu) >= awal).length;
-  }, [transaksi]);
+    return new Date(t.waktu) >= awal;
+  }).length;
 
-  function handleSelesai(t: Transaksi) {
-    setTransaksi((prev) => [t, ...prev]);
+  async function handleSelesai(t: Transaksi) {
+    const result = await tambahTransaksi(t);
+    if (result) {
+      setTransaksi((prev) => [result, ...prev]);
+    }
   }
 
-  function handleTambahProduk(data: Omit<Produk, 'id'>) {
-    setProduk((prev) => [...prev, { ...data, id: `p-${Date.now()}` }]);
+  async function handleTambahProduk(data: Omit<Produk, 'id'>) {
+    const result = await tambahProduk(data);
+    if (result) {
+      setProduk((prev) => [...prev, result]);
+    }
   }
 
-  function handleEditProduk(id: string, data: Omit<Produk, 'id'>) {
-    setProduk((prev) => prev.map((p) => (p.id === id ? { ...p, ...data } : p)));
+  async function handleEditProduk(id: string, data: Omit<Produk, 'id'>) {
+    const result = await editProduk(id, data);
+    if (result) {
+      setProduk((prev) => prev.map((p) => (p.id === id ? result : p)));
+    }
   }
 
-  function handleHapusProduk(id: string) {
-    setProduk((prev) => prev.filter((p) => p.id !== id));
+  async function handleHapusProduk(id: string) {
+    const success = await hapusProduk(id);
+    if (success) {
+      setProduk((prev) => prev.filter((p) => p.id !== id));
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50">
+        <div className="flex flex-col items-center gap-4 text-slate-600">
+          <div className="h-12 w-12 animate-spin rounded-full border-4 border-brand-500 border-t-transparent" />
+          <p className="text-lg font-medium">Memuat data dari Supabase...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -49,7 +92,12 @@ export default function App() {
           <HalamanKasir produk={produk} transaksi={transaksi} onSelesai={handleSelesai} />
         )}
         {halaman === 'produk' && (
-          <HalamanProduk produk={produk} onTambah={handleTambahProduk} onEdit={handleEditProduk} onHapus={handleHapusProduk} />
+          <HalamanProduk
+            produk={produk}
+            onTambah={handleTambahProduk}
+            onEdit={handleEditProduk}
+            onHapus={handleHapusProduk}
+          />
         )}
         {halaman === 'riwayat' && <HalamanRiwayat transaksi={transaksi} />}
       </main>

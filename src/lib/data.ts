@@ -1,4 +1,5 @@
 import type { MetodeBayar, Produk, Transaksi } from '@/types';
+import { supabase } from './supabase';
 
 export const PRODUK_AWAL: Produk[] = [
   { id: 'p01', nama: 'Es Kopi Susu Gula Aren', kategori: 'Minuman', harga: 18000, stok: 50, warna: 'bg-amber-100', ikon: 'coffee', gambar: '/images/produk/es-kopi-susu-gula-aren.jpg' },
@@ -78,9 +79,6 @@ const TRANSAKSI_AWAL: Transaksi[] = [
   ], 'Tunai', 72000),
 ];
 
-const KEY_PRODUK = 'kasirku-produk';
-const KEY_TRANSAKSI = 'kasirku-transaksi';
-
 const GAMBAR_BY_ID = new Map(PRODUK_AWAL.map((p) => [p.id, p.gambar]));
 const GAMBAR_BY_NAMA = new Map(PRODUK_AWAL.map((p) => [p.nama.toLowerCase(), p.gambar]));
 
@@ -90,41 +88,123 @@ export function cariGambarBawaan(id?: string, nama?: string): string | undefined
   return undefined;
 }
 
-export function muatProduk(): Produk[] {
-  try {
-    const raw = localStorage.getItem(KEY_PRODUK);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Produk[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((p) => ({
+async function seedProdukJikaKosong() {
+  const { count } = await supabase.from('produk').select('*', { count: 'exact', head: true });
+  if (count === 0) {
+    const { error } = await supabase.from('produk').insert(PRODUK_AWAL);
+    if (error) console.error('Gagal seeding produk:', error);
+  }
+}
+
+async function seedTransaksiJikaKosong() {
+  const { count } = await supabase.from('transaksi').select('*', { count: 'exact', head: true });
+  if (count === 0) {
+    const { error } = await supabase.from('transaksi').insert(TRANSAKSI_AWAL);
+    if (error) console.error('Gagal seeding transaksi:', error);
+  }
+}
+
+export async function muatProduk(): Promise<Produk[]> {
+  await seedProdukJikaKosong();
+  const { data, error } = await supabase.from('produk').select('*').order('nama');
+  if (error) {
+    console.error('Gagal memuat produk:', error);
+    return PRODUK_AWAL;
+  }
+  return (data ?? []).map((p) => ({
+    ...p,
+    gambar: p.gambar || cariGambarBawaan(p.id, p.nama),
+  }));
+}
+
+export async function simpanProduk(produk: Produk[]) {
+  // This function is kept for compatibility but no longer needed with Supabase real-time
+  // Individual CRUD operations should be used instead
+  console.warn('simpanProduk tidak digunakan lagi dengan Supabase. Gunakan operasi CRUD individual.');
+}
+
+export async function tambahProduk(data: Omit<Produk, 'id'>): Promise<Produk | null> {
+  const { data: result, error } = await supabase.from('produk').insert(data).select().single();
+  if (error) {
+    console.error('Gagal menambah produk:', error);
+    return null;
+  }
+  return result;
+}
+
+export async function editProduk(id: string, data: Omit<Produk, 'id'>): Promise<Produk | null> {
+  const { data: result, error } = await supabase.from('produk').update(data).eq('id', id).select().single();
+  if (error) {
+    console.error('Gagal mengedit produk:', error);
+    return null;
+  }
+  return result;
+}
+
+export async function hapusProduk(id: string): Promise<boolean> {
+  const { error } = await supabase.from('produk').delete().eq('id', id);
+  if (error) {
+    console.error('Gagal menghapus produk:', error);
+    return false;
+  }
+  return true;
+}
+
+export async function muatTransaksi(): Promise<Transaksi[]> {
+  await seedTransaksiJikaKosong();
+  const { data, error } = await supabase.from('transaksi').select('*').order('waktu', { ascending: false });
+  if (error) {
+    console.error('Gagal memuat transaksi:', error);
+    return TRANSAKSI_AWAL;
+  }
+  return data ?? [];
+}
+
+export async function simpanTransaksi(transaksi: Transaksi[]) {
+  // This function is kept for compatibility but no longer needed with Supabase real-time
+  // Individual CRUD operations should be used instead
+  console.warn('simpanTransaksi tidak digunakan lagi dengan Supabase. Gunakan operasi CRUD individual.');
+}
+
+export async function tambahTransaksi(t: Transaksi): Promise<Transaksi | null> {
+  const { data: result, error } = await supabase.from('transaksi').insert(t).select().single();
+  if (error) {
+    console.error('Gagal menambah transaksi:', error);
+    return null;
+  }
+  return result;
+}
+
+export function subscribeProduk(callback: (produk: Produk[]) => void) {
+  const channel = supabase
+    .channel('produk-changes')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'produk' },
+      async () => {
+        const { data } = await supabase.from('produk').select('*').order('nama');
+        const mapped = (data ?? []).map((p) => ({
           ...p,
           gambar: p.gambar || cariGambarBawaan(p.id, p.nama),
         }));
+        callback(mapped);
       }
-    }
-  } catch {
-    // abaikan, pakai data awal
-  }
-  return PRODUK_AWAL;
+    )
+    .subscribe();
+  return () => supabase.removeChannel(channel);
 }
 
-export function simpanProduk(produk: Produk[]) {
-  localStorage.setItem(KEY_PRODUK, JSON.stringify(produk));
-}
-
-export function muatTransaksi(): Transaksi[] {
-  try {
-    const raw = localStorage.getItem(KEY_TRANSAKSI);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Transaksi[];
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // abaikan, pakai data awal
-  }
-  return TRANSAKSI_AWAL;
-}
-
-export function simpanTransaksi(transaksi: Transaksi[]) {
-  localStorage.setItem(KEY_TRANSAKSI, JSON.stringify(transaksi));
+export function subscribeTransaksi(callback: (transaksi: Transaksi[]) => void) {
+  const channel = supabase
+    .channel('transaksi-changes')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'transaksi' },
+      async () => {
+        const { data } = await supabase.from('transaksi').select('*').order('waktu', { ascending: false });
+        callback(data ?? []);
+      }
+    )
+    .subscribe();
+  return () => supabase.removeChannel(channel);
 }
